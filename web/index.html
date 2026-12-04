@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6f5ee" />
+    <title>Field finds · Groundlog</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header>
+      <a class="wordmark" href="/" aria-label="Groundlog home"
+        >Groundlog<span>.</span></a
+      >
+      <nav aria-label="Main">
+        <a href="/">Explore</a><a href="/mine">My finds</a
+        ><a href="/settings">Settings</a>
+      </nav>
+      <a class="button" href="/new">＋ Log a find</a>
+    </header>
+    <main id="main">
+      <noscript
+        >Enable JavaScript to browse the journal or post a find.</noscript
+      >
+      <p id="status" role="status" hidden></p>
+      <section id="feed" hidden>
+        <div class="intro">
+          <h1 id="feed-title">Field finds</h1>
+          <p id="feed-summary">
+            A community photo journal of pills, blisters and packaging found on
+            the ground.
+          </p>
+        </div>
+        <div class="filters" role="group" aria-label="Filter finds">
+          <button id="pictures" aria-pressed="true">Photographs</button
+          ><button id="all" aria-pressed="false">All entries</button>
+        </div>
+        <div id="grid" class="grid"></div>
+        <div id="empty" class="empty" hidden>
+          <h2>No finds here yet</h2>
+          <a href="/new">Log a find</a>
+        </div>
+        <button id="more" hidden>Load more</button>
+      </section>
+      <section id="detail" class="column" hidden>
+        <a href="/">← Explore</a>
+        <div id="entry"></div>
+      </section>
+      <section id="compose" class="column" hidden>
+        <h1 id="form-title">Log a find</h1>
+        <div id="compose-access" class="meta"></div>
+        <form id="find-form" method="post" hidden>
+          <label
+            >Reported substance<input
+              name="substance"
+              maxlength="240"
+              list="suggestions"
+              required
+              autocomplete="off"
+          /></label>
+          <datalist id="suggestions"></datalist
+          ><button type="button" id="unknown" class="plain">Use Unknown</button>
+          <div class="pair">
+            <label
+              >Dose on label<input
+                name="dose"
+                maxlength="240"
+                placeholder="e.g. 20 mg/tablet"
+            /></label>
+            <label>Brand<input name="brand" maxlength="240" /></label>
+          </div>
+          <label
+            >Approximate location<input
+              name="location"
+              maxlength="240"
+              placeholder="Neighborhood or area"
+          /></label>
+          <label
+            >Photograph<input
+              name="photo"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+          /></label>
+          <img id="preview" alt="Photo to publish" hidden />
+          <label id="clear-photo-label" hidden
+            ><input type="checkbox" name="clearPhoto" /> Remove current
+            photograph</label
+          >
+          <p class="fine">
+            Only the substance is required. Entries and photographs are public.
+          </p>
+          <button class="primary">Publish</button>
+        </form>
+      </section>
+      <section id="settings" class="column" hidden>
+        <h1>Settings</h1>
+        <section id="account-section">
+          <h2>Account on this website</h2>
+          <div id="account"></div>
+        </section>
+        <hr />
+        <section>
+          <h2>Connections</h2>
+          <form id="connection" method="post">
+            <label
+              >Finds API URL<input
+                name="server"
+                type="url"
+                required
+                spellcheck="false"
+                autocapitalize="none"
+            /></label>
+            <label
+              >Anodyne base URL<input
+                name="source"
+                maxlength="240"
+                type="url"
+                required
+                spellcheck="false"
+                autocapitalize="none"
+            /></label>
+            <button>Save connection</button>
+          </form>
+        </section>
+        <hr />
+        <section id="device">
+          <h2>Device token</h2>
+          <p>
+            Connect an API token for <strong id="device-target"></strong>. This
+            tab can also use your signed-in account on this website.
+          </p>
+          <p class="meta" id="device-status"></p>
+          <form id="device-form" method="post">
+            <label
+              >Username<input
+                name="username"
+                autocomplete="off"
+                autocapitalize="none"
+                spellcheck="false"
+                required
+            /></label>
+            <label
+              >Device API token<input
+                name="token"
+                type="password"
+                autocomplete="off"
+                required
+            /></label>
+            <button>Verify and connect</button>
+          </form>
+          <button id="disconnect" type="button" hidden>
+            Clear saved token
+          </button>
+        </section>
+      </section>
+    </main>
+    <footer>
+      <a class="footer-brand" href="/">Groundlog</a
+      ><a href="/settings#account-section">Account settings</a>
+    </footer>
+  </body>
+</html>

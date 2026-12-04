@@ -1,0 +1,6 @@
+{
+  "name": "groundlog-browser-checks",
+  "private": true,
+  "scripts": {"test": "node smoke.mjs"},
+  "devDependencies": {"pg": "8.23.1", "playwright-core": "1.65.2"}
+}

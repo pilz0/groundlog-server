@@ -1,0 +1,6 @@
+/groundlog-server
+/server
+/result
+.env
+.env.*
+!.env.example
