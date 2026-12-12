@@ -391,3 +391,14 @@ select {
   padding: 0.65rem;
   border-radius: 7px;
 }
+
+#map {
+  height: min(70vh, 640px);
+  border-radius: 12px;
+  overflow: hidden;
+}
+#map .map-card img {
+  display: block;
+  max-width: 180px;
+  margin-bottom: 6px;
+}

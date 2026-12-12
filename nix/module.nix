@@ -52,7 +52,8 @@ in
       example = "/run/secrets/groundlog.env";
       description = ''
         Absolute runtime path to a root-protected systemd environment file.
-        It may contain GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and MASTODON_CLIENTS.
+        It may contain GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, MASTODON_CLIENTS,
+        SMTP_URL, MAIL_FROM and GOOGLE_MAPS_API_KEY.
         Set DATABASE_URL here when local PostgreSQL is disabled. A quoted path
         string keeps the file's contents outside the Nix store.
       '';

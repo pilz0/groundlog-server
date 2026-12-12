@@ -18,9 +18,11 @@ A public photo journal for found pills, blister packs and packaging. One Go bina
 | `MASTODON_CLIENTS` | JSON mapping accepted instance hostnames to registered client credentials. Example `{"social.example":{"id":"…","secret":"…"}}`. On each configured instance register `https://finds.example.org/auth/callback/mastodon` and scope `read:accounts`. |
 | `MAX_FINDS_PER_HOUR` | New find submissions per account in a rolling hour, default 120. An invalid photo counts once the server starts processing it. Deleting a find leaves the count in place. Retrying with the same request ID returns the existing find while it exists. |
 | `MAX_PHOTO_REPLACEMENTS_PER_HOUR` | Photo replacement attempts per account in a rolling hour, default 60. Clearing a photo and editing only text are exempt. |
+| `SMTP_URL`, `MAIL_FROM` | Enable passwordless email sign-in. `SMTP_URL` is `smtps://user:password@mail.example.org:465` (implicit TLS) or `smtp://…:587` (STARTTLS). `MAIL_FROM` is the bare sender address. |
+| `GOOGLE_MAPS_API_KEY` | Browser key for the Google Maps JavaScript API used by the `/map` page. Restrict it to your public origin in Google Cloud. Only `/map` relaxes the content security policy for Google Maps. |
 | `WEB_ORIGINS` | Optional comma-separated HTTPS origins allowed to call the JSON API from a separately hosted website. |
 
-Provide at least one sign-in provider to accept registrations. Serve all requests for an in-progress OAuth login from the same instance during its ten-minute callback window. The public catalogue and identity-provider APIs require outbound HTTPS. Use a secret manager or protected process environment for live credentials.
+Provide at least one sign-in provider (email, Google or Mastodon) to accept registrations. A background worker geocodes text locations that have no coordinates, including entries created before coordinates existed, through the public Nominatim service at one request per second. Location text is already public. Serve all requests for an in-progress OAuth login from the same instance during its ten-minute callback window. The public catalogue and identity-provider APIs require outbound HTTPS. Use a secret manager or protected process environment for live credentials.
 
 ## Deploy on NixOS
 
@@ -87,7 +89,7 @@ The flake also exposes `packages.<system>.groundlog-server`. Run `nix flake chec
 
 The home feed opens on **Photographs**. **All entries** also includes finds without a picture. Each picture opens a detail page with the reported fields. Authors can edit or delete their entries from that page.
 
-In **Settings → Account on this website**, sign in with Google or a configured Mastodon instance and choose a unique username. Create one named device token per mobile app. The plaintext token is displayed once. Tokens expire after one year and can be individually revoked. Account deletion removes the user's finds, photographs and credentials.
+In **Settings → Account on this website**, enter an email address to receive a single-use sign-in link (valid 15 minutes, no password), or sign in with Google or a configured Mastodon instance, then choose a unique username. **Map** shows every visible find with coordinates. Create one named device token per mobile app. The plaintext token is displayed once. Tokens expire after one year and can be individually revoked. Account deletion removes the user's finds, photographs and credentials.
 
 Under **Connections**, the finds API defaults to this website. The Anodyne URL defaults to `https://anodyne.wiki` and accepts HTTPS on port 443 with a maximum length of 240 characters. The finds server may use a custom HTTPS port. Its cached substance index is searched by title and abbreviation. The reporter can enter label text or choose **Unknown** if the catalogue is unavailable. A remote finds API must allow this website in its `WEB_ORIGINS`. Save the new server URL first, then verify its own username and device token. The website keeps that token in session storage for the current browser tab. Changing servers clears it. Provider registration and device token management always use the local website account.
 
@@ -120,10 +122,11 @@ Mobile clients authenticate with HTTPS Basic authentication using the local user
 | `GET /v1/providers` | Which identity providers this deployment enables and the accepted Mastodon instance hostnames. |
 | `GET /v1/me` | Current username. Returns 401 for a missing or invalid credential. |
 | `GET /v1/finds` | Up to 25 newest entries. Add `photos=1` for the gallery, `mine=1` for own entries, or `before=<last id>` for the next page. |
-| `POST /v1/finds` | Send `requestId` (UUID) and `substance`. Optional fields are `dose`, `brand`, `location`, `source` (Anodyne URL) and `photo`. A successful response contains the numeric `id`. Reuse the same request ID to retry that submission. |
+| `POST /v1/finds` | Send `requestId` (UUID) and `substance`. Optional fields are `dose`, `brand`, `location`, `source` (Anodyne URL), `photo`, and `latitude` with `longitude`. Without coordinates the server geocodes `location`. Find responses include `latitude` and `longitude`, or null. A successful response contains the numeric `id`. Reuse the same request ID to retry that submission. |
+| `GET /v1/map` | Up to 5000 newest visible finds with coordinates. |
 | `GET /v1/finds/{id}` | Reported fields, public author, creation date and `hasPhoto`. |
 | `GET /v1/finds/{id}/photo` | Processed JPEG. Original JPEG/PNG input is capped at 4 MiB and 12 megapixels. The server re-encodes the upload and strips its metadata. |
-| `PATCH /v1/finds/{id}` | Owner update. Send the full set of text fields. Omit `photo` to preserve the existing one, use an empty string to remove it, or send a base64-encoded JPEG/PNG to replace it. |
+| `PATCH /v1/finds/{id}` | Owner update. Send the full set of text fields. Omitting coordinates keeps them while `location` is unchanged. Omit `photo` to preserve the existing one, use an empty string to remove it, or send a base64-encoded JPEG/PNG to replace it. |
 | `DELETE /v1/finds/{id}` | Owner deletion, including any associated picture. |
 | `GET /v1/substances?q=ibu&source=https%3A%2F%2Fanodyne.wiki` | Returns matching canonical names from the selected Anodyne instance. |
 | `POST /v1/finds/{id}/report` | Report a public find. |

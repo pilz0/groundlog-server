@@ -60,7 +60,9 @@ func (a *app) availableProviders(w http.ResponseWriter, _ *http.Request) error {
 	return reply(w, struct {
 		Google   bool     `json:"google"`
 		Mastodon []string `json:"mastodon"`
-	}{a.providers.google.ID != "", hosts})
+		Email    bool     `json:"email"`
+		MapsKey  string   `json:"mapsKey,omitempty"`
+	}{a.providers.google.ID != "", hosts, a.mail != nil, a.mapsKey})
 }
 
 func (cfg signIns) providerFor(name, instance string) (provider, error) {

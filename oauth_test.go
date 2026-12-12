@@ -193,7 +193,7 @@ func TestProviderDiscovery(t *testing.T) {
 	app := app{providers: providers}
 	w := httptest.NewRecorder()
 	app.routes().ServeHTTP(w, httptest.NewRequest("GET", "/v1/providers", nil))
-	if s := strings.TrimSpace(w.Body.String()); s != `{"google":true,"mastodon":["social.example"]}` {
+	if s := strings.TrimSpace(w.Body.String()); s != `{"google":true,"mastodon":["social.example"],"email":false}` {
 		t.Fatal(s)
 	}
 	t.Setenv("MASTODON_CLIENTS", `{"social.example/path":{"id":"id","secret":"value"}}`)

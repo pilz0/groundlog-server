@@ -15,8 +15,8 @@
         >Groundlog<span>.</span></a
       >
       <nav aria-label="Main">
-        <a href="/">Explore</a><a href="/mine">My finds</a
-        ><a href="/settings">Settings</a>
+        <a href="/">Explore</a><a href="/map">Map</a
+        ><a href="/mine">My finds</a><a href="/settings">Settings</a>
       </nav>
       <a class="button" href="/new">＋ Log a find</a>
     </header>
@@ -43,6 +43,18 @@
           <a href="/new">Log a find</a>
         </div>
         <button id="more" hidden>Load more</button>
+      </section>
+      <section id="map-view" hidden>
+        <div class="intro">
+          <h1>Map of finds</h1>
+          <p>Finds with a known location. Select a marker for details.</p>
+        </div>
+        <div id="map" role="region" aria-label="Map of finds"></div>
+      </section>
+      <section id="login" class="column" hidden>
+        <h1>Sign in</h1>
+        <p>Continue to sign in with the link from your email.</p>
+        <button id="login-confirm" class="primary">Sign in</button>
       </section>
       <section id="detail" class="column" hidden>
         <a href="/">← Explore</a>

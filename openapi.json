@@ -36,11 +36,19 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "email": {
+                      "type": "boolean"
+                    },
+                    "mapsKey": {
+                      "type": "string",
+                      "description": "Browser key for the Google Maps JavaScript API, when configured."
                     }
                   },
                   "required": [
                     "google",
-                    "mastodon"
+                    "mastodon",
+                    "email"
                   ],
                   "additionalProperties": false
                 }
@@ -225,6 +233,36 @@
           }
         },
         "description": "Each submission carries a unique requestId. Retrying that ID with the same account returns the original find ID."
+      }
+    },
+    "/v1/map": {
+      "get": {
+        "summary": "Up to 5000 newest visible finds that have coordinates",
+        "responses": {
+          "default": {
+            "description": "Rejected request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Find"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/finds/{id}": {
@@ -836,6 +874,22 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "latitude": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": -90,
+            "maximum": 90
+          },
+          "longitude": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": -180,
+            "maximum": 180
           }
         },
         "required": [
@@ -887,6 +941,17 @@
             ],
             "contentEncoding": "base64",
             "description": "JPEG or PNG, up to 4 MiB and 12 megapixels. Omit on update to keep the picture; send an empty string to remove it."
+          },
+          "latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90,
+            "description": "Send together with longitude. On PATCH, omitting both keeps existing coordinates while location is unchanged."
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
           }
         },
         "required": [

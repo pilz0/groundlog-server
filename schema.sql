@@ -53,3 +53,21 @@ BEGIN
 END $$;
 
 CREATE INDEX IF NOT EXISTS find_write_events_expiry ON find_write_events(occurred_at);
+
+ALTER TABLE finds ADD COLUMN IF NOT EXISTS latitude double precision CHECK (latitude BETWEEN -90 AND 90);
+ALTER TABLE finds ADD COLUMN IF NOT EXISTS longitude double precision CHECK (longitude BETWEEN -180 AND 180);
+DO $$
+BEGIN
+ -- Existing text locations are queued once for the background geocoder.
+ IF NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid='finds'::regclass AND attname='geocode_pending' AND NOT attisdropped) THEN
+   ALTER TABLE finds ADD COLUMN geocode_pending boolean NOT NULL DEFAULT false;
+   UPDATE finds SET geocode_pending = true WHERE location <> '' AND latitude IS NULL;
+ END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS finds_geocode_pending ON finds(id) WHERE geocode_pending;
+CREATE INDEX IF NOT EXISTS finds_located ON finds(id DESC) WHERE latitude IS NOT NULL AND NOT hidden;
+CREATE TABLE IF NOT EXISTS magic_links (
+ digest bytea PRIMARY KEY, email text NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS magic_links_email ON magic_links(email, created_at);

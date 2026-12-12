@@ -236,9 +236,10 @@ func TestSchemaUpgradePreservesExistingRows(t *testing.T) {
 			exec(`DROP TABLE find_write_events;
 				ALTER TABLE blocks DROP CONSTRAINT blocks_distinct_accounts;
 				DROP INDEX finds_visible_author, reports_account, blocks_target;
+				ALTER TABLE finds DROP COLUMN geocode_pending;
 				INSERT INTO accounts(issuer,subject,username) VALUES ('test','1','alice'),('test','2','bob');
 				INSERT INTO finds(account_id,request_id,substance,dose,brand,location,source,created_at)
-				VALUES (1,'recent','Unknown','','','','',now()), (2,'old','Unknown','','','','',now()-interval '2 hours')`)
+				VALUES (1,'recent','Unknown','','','','',now()), (2,'old','Unknown','','','Park','',now()-interval '2 hours')`)
 			if historicalSelfBlock {
 				exec("INSERT INTO blocks(owner_id,blocked_id) VALUES(1,1)")
 			}
@@ -265,6 +266,10 @@ func TestSchemaUpgradePreservesExistingRows(t *testing.T) {
 			}
 			if ownBlocks != wantOwnBlocks || checked != !historicalSelfBlock {
 				t.Errorf("upgrade: self-blocks=%d constraint validated=%t", ownBlocks, checked)
+			}
+			var queued int
+			if err := tx.QueryRow("SELECT count(*) FROM finds WHERE geocode_pending").Scan(&queued); err != nil || queued != 1 {
+				t.Fatalf("existing text locations queued for geocoding: %d, %v", queued, err)
 			}
 			var oldWrites int
 			if err := tx.QueryRow("SELECT count(*) FROM find_write_events WHERE account_id=2").Scan(&oldWrites); err != nil || oldWrites != 0 {

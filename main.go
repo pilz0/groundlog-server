@@ -37,6 +37,9 @@ type app struct {
 	catalogue                   *catalogue
 	states                      *loginStates
 	origins                     map[string]bool
+	geocoder                    string
+	mail                        *mailer
+	mapsKey                     string
 }
 type account struct {
 	ID       int64
@@ -182,6 +185,7 @@ func (a *app) routes() http.Handler {
 	m.HandleFunc("GET /v1/providers", endpoint(a.availableProviders))
 	m.HandleFunc("GET /v1/finds", endpoint(a.list))
 	m.HandleFunc("POST /v1/finds", endpoint(a.create))
+	m.HandleFunc("GET /v1/map", endpoint(a.located))
 	m.HandleFunc("GET /v1/finds/{id}", endpoint(a.detail))
 	m.HandleFunc("PATCH /v1/finds/{id}", endpoint(a.update))
 	m.HandleFunc("DELETE /v1/finds/{id}", endpoint(a.remove))
@@ -196,6 +200,8 @@ func (a *app) routes() http.Handler {
 	m.HandleFunc("DELETE /account/tokens/{digest}", endpoint(a.revoke))
 	m.HandleFunc("POST /account/logout", endpoint(a.logout))
 	m.HandleFunc("DELETE /account", endpoint(a.deleteAccount))
+	m.HandleFunc("POST /auth/email", endpoint(a.emailLink))
+	m.HandleFunc("POST /auth/email/verify", endpoint(a.emailVerify))
 	m.HandleFunc("GET /auth/{provider}", endpoint(a.login))
 	m.HandleFunc("GET /auth/callback/{provider}", endpoint(a.callback))
 	m.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
@@ -206,7 +212,7 @@ func (a *app) routes() http.Handler {
 			file = "app.js"
 		case "/style.css":
 			file = "style.css"
-		case "/", "/new", "/settings", "/mine":
+		case "/", "/new", "/settings", "/mine", "/map", "/login":
 		default:
 			if !findPath.MatchString(p) {
 				http.NotFound(w, r)
@@ -226,7 +232,12 @@ func (a *app) routes() http.Handler {
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Strict-Transport-Security", "max-age=31536000")
 		h.Set("Cache-Control", "no-store")
-		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: blob:; connect-src 'self' https:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		if r.URL.Path == "/map" && a.mapsKey != "" {
+			// Google Maps JavaScript API allowlist, applied only to the map page.
+			h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self' https://*.googleapis.com https://*.gstatic.com *.google.com https://*.ggpht.com *.googleusercontent.com blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' https: data: blob:; font-src https://fonts.gstatic.com; frame-src *.google.com; worker-src blob:; connect-src 'self' https: data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		} else {
+			h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: blob:; connect-src 'self' https:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		}
 		origin := r.Header.Get("Origin")
 		if origin != "" && origin != a.origin {
 			if !a.origins[origin] || !strings.HasPrefix(r.URL.Path, "/v1/") {
@@ -244,7 +255,8 @@ func (a *app) routes() http.Handler {
 		}
 		if r.Method != "GET" && r.Method != "HEAD" {
 			_, cookieErr := r.Cookie("__Host-groundlog")
-			if (strings.HasPrefix(r.URL.Path, "/account") || cookieErr == nil) && origin != a.origin {
+			// Email sign-in posts are same-origin only: no login CSRF and no third-party mail triggering.
+			if (strings.HasPrefix(r.URL.Path, "/account") || strings.HasPrefix(r.URL.Path, "/auth/") || cookieErr == nil) && origin != a.origin {
 				rejectOrigin(w)
 				return
 			}
@@ -294,9 +306,13 @@ func main() {
 	if e != nil {
 		log.Fatal(e)
 	}
+	mailer, e := configuredMailer()
+	if e != nil {
+		log.Fatal(e)
+	}
 	maxFindsPerHour := hourlyLimit("MAX_FINDS_PER_HOUR", 120)
 	maxPhotosPerHour := hourlyLimit("MAX_PHOTO_REPLACEMENTS_PER_HOUR", 60)
-	a := &app{db: db, maxFindsPerHour: maxFindsPerHour, maxPhotoReplacementsPerHour: maxPhotosPerHour, providers: providers, origin: origin, client: publicClient(providers), catalogue: newCatalogue(), states: newStates(), origins: map[string]bool{}}
+	a := &app{db: db, maxFindsPerHour: maxFindsPerHour, maxPhotoReplacementsPerHour: maxPhotosPerHour, providers: providers, origin: origin, client: publicClient(providers), catalogue: newCatalogue(), states: newStates(), origins: map[string]bool{}, geocoder: nominatim, mail: mailer, mapsKey: os.Getenv("GOOGLE_MAPS_API_KEY")}
 	for _, o := range strings.Split(os.Getenv("WEB_ORIGINS"), ",") {
 		o = strings.TrimSpace(o)
 		if o == "" {
@@ -316,6 +332,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 	go a.maintainWriteHistory(ctx)
+	go a.geocodePending(ctx)
 	go func() {
 		<-ctx.Done()
 		c, cancel := context.WithTimeout(context.Background(), 8*time.Second)

@@ -30,15 +30,19 @@ type find struct {
 	Source    string    `json:"source"`
 	HasPhoto  bool      `json:"hasPhoto"`
 	Created   time.Time `json:"createdAt"`
+	Latitude  *float64  `json:"latitude"`
+	Longitude *float64  `json:"longitude"`
 }
 type fields struct {
-	Substance string  `json:"substance"`
-	Dose      string  `json:"dose"`
-	Brand     string  `json:"brand"`
-	Location  string  `json:"location"`
-	Source    string  `json:"source"`
-	Photo     *string `json:"photo"`
-	RequestID string  `json:"requestId"`
+	Substance string   `json:"substance"`
+	Dose      string   `json:"dose"`
+	Brand     string   `json:"brand"`
+	Location  string   `json:"location"`
+	Source    string   `json:"source"`
+	Photo     *string  `json:"photo"`
+	RequestID string   `json:"requestId"`
+	Latitude  *float64 `json:"latitude"`
+	Longitude *float64 `json:"longitude"`
 }
 
 var requestRx = regexp.MustCompile(`^[a-zA-Z0-9_-]{16,80}$`)
@@ -55,6 +59,9 @@ func (f *fields) validate() error {
 	}
 	if f.Substance == "" {
 		return bad("Enter a substance or choose Unknown.")
+	}
+	if (f.Latitude == nil) != (f.Longitude == nil) || f.Latitude != nil && (*f.Latitude < -90 || *f.Latitude > 90 || *f.Longitude < -180 || *f.Longitude > 180) {
+		return bad("Send both latitude and longitude within valid ranges.")
 	}
 	if f.Source != "" {
 		if _, e := publicURL(f.Source); e != nil {
@@ -97,14 +104,14 @@ func cleanImage(s *string) ([]byte, error) {
 	return buf.Bytes(), e
 }
 
-const columns = `f.id,a.username,f.substance,f.dose,f.brand,f.location,f.source,f.picture IS NOT NULL,f.created_at`
+const columns = `f.id,a.username,f.substance,f.dose,f.brand,f.location,f.source,f.picture IS NOT NULL,f.created_at,f.latitude,f.longitude`
 const visible = `NOT f.hidden AND NOT EXISTS(SELECT 1 FROM blocks WHERE owner_id=$1 AND blocked_id=f.account_id)`
 
 type scanner interface{ Scan(...any) error }
 
 func parseFind(row scanner) (find, error) {
 	var f find
-	e := row.Scan(&f.ID, &f.Username, &f.Substance, &f.Dose, &f.Brand, &f.Location, &f.Source, &f.HasPhoto, &f.Created)
+	e := row.Scan(&f.ID, &f.Username, &f.Substance, &f.Dose, &f.Brand, &f.Location, &f.Source, &f.HasPhoto, &f.Created, &f.Latitude, &f.Longitude)
 	return f, e
 }
 func idOf(r *http.Request) (int64, error) {
@@ -164,6 +171,31 @@ func (a *app) detail(w http.ResponseWriter, r *http.Request) error {
 		return e
 	}
 	return reply(w, f)
+}
+
+// ponytail: one unpaginated response capped at the newest 5000 located finds; add a bounding-box query when maps outgrow it.
+func (a *app) located(w http.ResponseWriter, r *http.Request) error {
+	viewer, e := a.viewer(r)
+	if e != nil {
+		return e
+	}
+	rows, e := a.db.QueryContext(r.Context(), "SELECT "+columns+" FROM finds f JOIN accounts a ON a.id=f.account_id WHERE "+visible+" AND f.latitude IS NOT NULL ORDER BY f.id DESC LIMIT 5000", viewer)
+	if e != nil {
+		return e
+	}
+	defer rows.Close()
+	items := []find{}
+	for rows.Next() {
+		f, e := parseFind(rows)
+		if e != nil {
+			return e
+		}
+		items = append(items, f)
+	}
+	if e = rows.Err(); e != nil {
+		return e
+	}
+	return reply(w, items)
 }
 func (a *app) photo(w http.ResponseWriter, r *http.Request) error {
 	id, e := idOf(r)
@@ -303,10 +335,17 @@ func (a *app) patchFind(ctx context.Context, owner, id int64, f *fields) error {
 		return err
 	}
 	return a.db.QueryRowContext(ctx, `
+        WITH next AS (
+            -- Clients that omit coordinates keep them while the location text is unchanged.
+            SELECT CASE WHEN $10::float8 IS NOT NULL THEN $10::float8 WHEN location=$6 THEN latitude END AS lat,
+                   CASE WHEN $10::float8 IS NOT NULL THEN $11::float8 WHEN location=$6 THEN longitude END AS lon
+            FROM finds WHERE id=$1
+        )
         UPDATE finds SET substance=$3,dose=$4,brand=$5,location=$6,source=$7,
-            picture=CASE WHEN $8 THEN $9::bytea ELSE picture END
-        WHERE id=$1 AND account_id=$2 AND NOT hidden RETURNING id`,
-		id, owner, f.Substance, f.Dose, f.Brand, f.Location, f.Source, f.Photo != nil, img).Scan(&id)
+            picture=CASE WHEN $8 THEN $9::bytea ELSE picture END,
+            latitude=next.lat, longitude=next.lon, geocode_pending=($6<>'' AND next.lat IS NULL)
+        FROM next WHERE id=$1 AND account_id=$2 AND NOT hidden RETURNING id`,
+		id, owner, f.Substance, f.Dose, f.Brand, f.Location, f.Source, f.Photo != nil, img, f.Latitude, f.Longitude).Scan(&id)
 }
 
 func (a *app) reservePhotoReplacement(ctx context.Context, owner, id int64) error {
@@ -392,9 +431,9 @@ func (a *app) insertFind(ctx context.Context, owner int64, f *fields) (int64, er
 		return 0, imageErr
 	}
 	err = tx.QueryRowContext(work, `
-  INSERT INTO finds(account_id,request_id,substance,dose,brand,location,source,picture)
-  VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-		owner, f.RequestID, f.Substance, f.Dose, f.Brand, f.Location, f.Source, img).Scan(&id)
+  INSERT INTO finds(account_id,request_id,substance,dose,brand,location,source,picture,latitude,longitude,geocode_pending)
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$6<>'' AND $9::float8 IS NULL) RETURNING id`,
+		owner, f.RequestID, f.Substance, f.Dose, f.Brand, f.Location, f.Source, img, f.Latitude, f.Longitude).Scan(&id)
 	if err != nil {
 		return 0, err
 	}

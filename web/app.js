@@ -242,6 +242,19 @@ async function detail(id) {
     ["Location", f.location],
   ])
     if (v) dl.append(node("dt", k), node("dd", v));
+  if (f.latitude != null) {
+    const dd = node("dd");
+    dd.append(
+      link(
+        f.latitude.toFixed(5) + ", " + f.longitude.toFixed(5),
+        "https://www.google.com/maps/search/?api=1&query=" +
+          f.latitude +
+          "," +
+          f.longitude,
+      ),
+    );
+    dl.append(node("dt", "Coordinates"), dd);
+  }
   el.append(dl);
   let me;
   try {
@@ -556,6 +569,21 @@ async function accountView(refreshDevice) {
     const options = await api("/v1/providers", "GET", undefined, true).catch(
       () => null,
     );
+    if (options?.email) {
+      el.append(
+        inputForm(
+          "Email address",
+          false,
+          "Email me a sign-in link",
+          async (email) => {
+            await api("/auth/email", "POST", { email }, true);
+            statusMessage(
+              "Check your inbox for a sign-in link. It expires in 15 minutes.",
+            );
+          },
+        ),
+      );
+    }
     if (!options || options.google) {
       const google = link("Continue with Google", "/auth/google");
       google.className = "button";
@@ -586,11 +614,11 @@ async function accountView(refreshDevice) {
         );
       };
       el.append(form);
-    } else if (!options.google) {
+    } else if (!options.google && !options.email) {
       el.append(
         node(
           "p",
-          "Sign-in will be available once this server's operator configures Google or Mastodon.",
+          "Sign-in will be available once this server's operator configures email, Google or Mastodon.",
         ),
       );
     }
@@ -732,6 +760,82 @@ async function settings() {
   refreshDevice();
   await accountView(refreshDevice);
 }
+async function loginView() {
+  const token = new URLSearchParams(location.search).get("token") || "";
+  // Drop the token from the address bar and history.
+  history.replaceState(null, "", "/login");
+  // A button press, not page load, consumes the link: mail scanners prefetch URLs.
+  $("login-confirm").onclick = run(async () => {
+    $("login-confirm").disabled = true;
+    try {
+      await api("/auth/email/verify", "POST", { token }, true);
+      location.assign("/settings");
+    } finally {
+      $("login-confirm").disabled = false;
+    }
+  });
+}
+function loadGoogleMaps(key) {
+  return new Promise((resolve, reject) => {
+    if (window.google?.maps) return resolve();
+    window.groundlogMapsReady = resolve;
+    const script = document.createElement("script");
+    script.src =
+      "https://maps.googleapis.com/maps/api/js?" +
+      new URLSearchParams({
+        key,
+        callback: "groundlogMapsReady",
+        loading: "async",
+      });
+    script.onerror = () => reject(Error("Google Maps could not be loaded."));
+    document.head.append(script);
+  });
+}
+async function mapView() {
+  const options = await api("/v1/providers", "GET", undefined, true);
+  if (!options.mapsKey) {
+    $("map").replaceChildren(
+      node("p", "The operator has not configured Google Maps for this site."),
+    );
+    return;
+  }
+  const [finds] = await Promise.all([
+    api("/v1/map"),
+    loadGoogleMaps(options.mapsKey),
+  ]);
+  const map = new google.maps.Map($("map"), {
+    center: { lat: 20, lng: 0 },
+    zoom: 2,
+  });
+  const info = new google.maps.InfoWindow();
+  const bounds = new google.maps.LatLngBounds();
+  for (const f of finds) {
+    const position = { lat: f.latitude, lng: f.longitude };
+    const marker = new google.maps.Marker({ map, position, title: f.substance });
+    bounds.extend(position);
+    marker.addListener("click", () => {
+      // Build nodes rather than HTML: every field is user-supplied text.
+      const card = node("div");
+      card.className = "map-card";
+      if (f.hasPhoto) {
+        const img = node("img");
+        img.src = photoURL(f.id);
+        img.alt = f.substance + " find";
+        img.referrerPolicy = "no-referrer";
+        card.append(img);
+      }
+      card.append(
+        link(f.substance, "/finds/" + f.id),
+        node("div", "@" + f.username + " · " + fmtDate(f.createdAt)),
+      );
+      if (f.location) card.append(node("div", f.location));
+      info.setContent(card);
+      info.open({ map, anchor: marker });
+    });
+  }
+  if (finds.length) map.fitBounds(bounds);
+  if (finds.length === 1) map.setZoom(14);
+}
 const main = async () => {
   const path = location.pathname;
   document.querySelectorAll("nav a").forEach((a) => {
@@ -742,11 +846,21 @@ const main = async () => {
       "/new": "Log a find",
       "/mine": "My finds",
       "/settings": "Settings",
+      "/map": "Map",
+      "/login": "Sign in",
       "/": "Field finds",
     }[path] || "Find details") + " · Groundlog";
   if (path === "/new") {
     $("compose").hidden = false;
     return compose();
+  }
+  if (path === "/map") {
+    $("map-view").hidden = false;
+    return mapView();
+  }
+  if (path === "/login") {
+    $("login").hidden = false;
+    return loginView();
   }
   if (path === "/settings") {
     $("settings").hidden = false;
