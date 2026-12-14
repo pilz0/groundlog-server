@@ -86,21 +86,25 @@ func cleanImage(s *string) ([]byte, error) {
 	if e != nil {
 		return nil, bad("Invalid image.")
 	}
-	width, height := cfg.Width, cfg.Height
-	if m := max(width, height); m > 1600 {
-		width = max(1, width*1600/m)
-		height = max(1, height*1600/m)
+	return scaledJPEG(im, 1600)
+}
+
+func scaledJPEG(im image.Image, limit int) ([]byte, error) {
+	b := im.Bounds()
+	width, height := b.Dx(), b.Dy()
+	if m := max(width, height); m > limit {
+		width = max(1, width*limit/m)
+		height = max(1, height*limit/m)
 	}
 	out := image.NewRGBA(image.Rect(0, 0, width, height))
-	b := im.Bounds()
 	for y := 0; y < height; y++ {
 		for x := 0; x < width; x++ {
-			r, g, bl, a := im.At(b.Min.X+x*cfg.Width/width, b.Min.Y+y*cfg.Height/height).RGBA()
+			r, g, bl, a := im.At(b.Min.X+x*b.Dx()/width, b.Min.Y+y*b.Dy()/height).RGBA()
 			out.SetRGBA(x, y, color.RGBA{uint8((r + 65535 - a) >> 8), uint8((g + 65535 - a) >> 8), uint8((bl + 65535 - a) >> 8), 255})
 		}
 	}
 	var buf bytes.Buffer
-	e = jpeg.Encode(&buf, out, &jpeg.Options{Quality: 83})
+	e := jpeg.Encode(&buf, out, &jpeg.Options{Quality: 83})
 	return buf.Bytes(), e
 }
 
@@ -197,7 +201,18 @@ func (a *app) located(w http.ResponseWriter, r *http.Request) error {
 	}
 	return reply(w, items)
 }
+
+var thumbnailWorkers = make(chan struct{}, 3)
+
 func (a *app) photo(w http.ResponseWriter, r *http.Request) error {
+	return a.servePhoto(w, r, false)
+}
+
+func (a *app) thumbnail(w http.ResponseWriter, r *http.Request) error {
+	return a.servePhoto(w, r, true)
+}
+
+func (a *app) servePhoto(w http.ResponseWriter, r *http.Request, thumbnail bool) error {
 	id, e := idOf(r)
 	if e != nil {
 		return e
@@ -207,13 +222,44 @@ func (a *app) photo(w http.ResponseWriter, r *http.Request) error {
 		return e
 	}
 	var b []byte
-	e = a.db.QueryRowContext(r.Context(), "SELECT f.picture FROM finds f WHERE "+visible+" AND f.id=$2 AND f.picture IS NOT NULL", viewer, id).Scan(&b)
+	var generate bool
+	e = a.db.QueryRowContext(r.Context(), `SELECT CASE WHEN $3 THEN COALESCE(f.thumbnail, f.picture) ELSE f.picture END,
+		$3 AND f.thumbnail IS NULL FROM finds f WHERE `+visible+` AND f.id=$2 AND f.picture IS NOT NULL`, viewer, id, thumbnail).Scan(&b, &generate)
 	if e != nil {
 		return e
+	}
+	if generate {
+		b, e = a.makeThumbnail(r.Context(), id, b)
+		if e != nil {
+			return e
+		}
 	}
 	w.Header().Set("Content-Type", "image/jpeg")
 	_, e = w.Write(b)
 	return e
+}
+
+func (a *app) makeThumbnail(ctx context.Context, id int64, picture []byte) ([]byte, error) {
+	select {
+	case thumbnailWorkers <- struct{}{}:
+		defer func() { <-thumbnailWorkers }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	im, err := jpeg.Decode(bytes.NewReader(picture))
+	if err != nil {
+		return nil, err
+	}
+	preview := picture
+	if max(im.Bounds().Dx(), im.Bounds().Dy()) > 500 {
+		preview, err = scaledJPEG(im, 500)
+		if err != nil {
+			return nil, err
+		}
+	}
+	// A concurrent replacement must not inherit the previous picture's thumbnail.
+	_, err = a.db.ExecContext(ctx, `UPDATE finds SET thumbnail=$3 WHERE id=$1 AND picture=$2 AND thumbnail IS NULL`, id, picture, preview)
+	return preview, err
 }
 
 // Slow uploads and CPU-intensive image work have separate budgets. Release the
@@ -343,6 +389,7 @@ func (a *app) patchFind(ctx context.Context, owner, id int64, f *fields) error {
         )
         UPDATE finds SET substance=$3,dose=$4,brand=$5,location=$6,source=$7,
             picture=CASE WHEN $8 THEN $9::bytea ELSE picture END,
+            thumbnail=CASE WHEN $8 THEN NULL ELSE thumbnail END,
             latitude=next.lat, longitude=next.lon, geocode_pending=($6<>'' AND next.lat IS NULL)
         FROM next WHERE id=$1 AND account_id=$2 AND NOT hidden RETURNING id`,
 		id, owner, f.Substance, f.Dose, f.Brand, f.Location, f.Source, f.Photo != nil, img, f.Latitude, f.Longitude).Scan(&id)

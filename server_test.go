@@ -87,7 +87,7 @@ func TestPostgresFindLifecycle(t *testing.T) {
 		return w.Code, w.Body.String()
 	}
 	var b bytes.Buffer
-	_ = png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 3, 3)))
+	_ = png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 800, 400)))
 	data := map[string]string{"substance": "Unknown", "requestId": secret(), "photo": base64.StdEncoding.EncodeToString(b.Bytes())}
 	code, s := call("POST", "/v1/finds", alice, ak, data)
 	if code != 200 {
@@ -108,6 +108,17 @@ func TestPostgresFindLifecycle(t *testing.T) {
 	if c, _ := call("GET", path+"/photo", "", "", nil); c != 200 {
 		t.Fatal(c)
 	}
+	for _, route := range []string{"/thumbnail", "/thumbnail", "/photo"} {
+		c, body := call("GET", path+route, "", "", nil)
+		cfg, format, err := image.DecodeConfig(bytes.NewBufferString(body))
+		width := 500
+		if route == "/photo" {
+			width = 800
+		}
+		if c != 200 || err != nil || format != "jpeg" || cfg.Width != width || cfg.Height != width/2 {
+			t.Fatalf("%s: status %d, %s %dx%d, %v", route, c, format, cfg.Width, cfg.Height, err)
+		}
+	}
 	if c, _ := call("DELETE", path, bob, bk, nil); c != 404 {
 		t.Fatal(c)
 	}
@@ -117,8 +128,14 @@ func TestPostgresFindLifecycle(t *testing.T) {
 	if c, _ := call("GET", path, bob, bk, nil); c != 404 {
 		t.Fatal(c)
 	}
+	if c, _ := call("GET", path+"/thumbnail", bob, bk, nil); c != 404 {
+		t.Fatal("blocked thumbnail", c)
+	}
 	if c, _ := call("PATCH", path, alice, ak, map[string]string{"substance": "Printed label", "photo": ""}); c != 200 {
 		t.Fatal(c)
+	}
+	if c, _ := call("GET", path+"/thumbnail", "", "", nil); c != 404 {
+		t.Fatal("removed thumbnail", c)
 	}
 	if c, _ := call("GET", path+"/photo", "", "", nil); c != 404 {
 		t.Fatal(c)

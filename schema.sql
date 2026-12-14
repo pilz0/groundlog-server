@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS finds (
  created_at timestamptz NOT NULL DEFAULT now(), UNIQUE(account_id,request_id)
 );
 CREATE INDEX IF NOT EXISTS finds_recent_author ON finds(account_id,created_at DESC);
+ALTER TABLE finds ADD COLUMN IF NOT EXISTS thumbnail bytea;
 CREATE INDEX IF NOT EXISTS finds_photos ON finds(id DESC) WHERE picture IS NOT NULL AND NOT hidden;
 CREATE TABLE IF NOT EXISTS reports (
  find_id bigint REFERENCES finds ON DELETE CASCADE, account_id bigint REFERENCES accounts ON DELETE CASCADE,

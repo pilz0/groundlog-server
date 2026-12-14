@@ -190,6 +190,7 @@ func (a *app) routes() http.Handler {
 	m.HandleFunc("PATCH /v1/finds/{id}", endpoint(a.update))
 	m.HandleFunc("DELETE /v1/finds/{id}", endpoint(a.remove))
 	m.HandleFunc("GET /v1/finds/{id}/photo", endpoint(a.photo))
+	m.HandleFunc("GET /v1/finds/{id}/thumbnail", endpoint(a.thumbnail))
 	m.HandleFunc("POST /v1/finds/{id}/report", endpoint(a.report))
 	m.HandleFunc("POST /v1/blocks", endpoint(a.block))
 	m.HandleFunc("GET /v1/substances", endpoint(a.search))
