@@ -432,6 +432,34 @@
         }
       }
     },
+    "/v1/finds/{id}/thumbnail": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "integer", "format": "int64", "minimum": 1 }
+        }
+      ],
+      "get": {
+        "summary": "Read a JPEG preview of the sanitized photograph",
+        "security": [{}, { "deviceToken": [] }, { "session": [] }],
+        "responses": {
+          "200": {
+            "description": "Aspect-preserving JPEG, at most 500 pixels on the longest side, never upscaled",
+            "content": {
+              "image/jpeg": { "schema": { "type": "string", "format": "binary" } }
+            }
+          },
+          "default": {
+            "description": "Rejected request",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    },
     "/v1/finds/{id}/report": {
       "parameters": [
         {

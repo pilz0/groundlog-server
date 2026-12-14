@@ -125,6 +125,7 @@ Mobile clients authenticate with HTTPS Basic authentication using the local user
 | `POST /v1/finds` | Send `requestId` (UUID) and `substance`. Optional fields are `dose`, `brand`, `location`, `source` (Anodyne URL), `photo`, and `latitude` with `longitude`. Without coordinates the server geocodes `location`. Find responses include `latitude` and `longitude`, or null. A successful response contains the numeric `id`. Reuse the same request ID to retry that submission. |
 | `GET /v1/map` | Up to 5000 newest visible finds with coordinates. |
 | `GET /v1/finds/{id}` | Reported fields, public author, creation date and `hasPhoto`. |
+| `GET /v1/finds/{id}/thumbnail` | JPEG preview with the same visibility as the photo. Preserves aspect ratio, limits the longest side to 500 px, and never upscales. Generated on first request and cached until the photo changes. |
 | `GET /v1/finds/{id}/photo` | Processed JPEG. Original JPEG/PNG input is capped at 4 MiB and 12 megapixels. The server re-encodes the upload and strips its metadata. |
 | `PATCH /v1/finds/{id}` | Owner update. Send the full set of text fields. Omitting coordinates keeps them while `location` is unchanged. Omit `photo` to preserve the existing one, use an empty string to remove it, or send a base64-encoded JPEG/PNG to replace it. |
 | `DELETE /v1/finds/{id}` | Owner deletion, including any associated picture. |
